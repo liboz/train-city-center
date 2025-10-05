@@ -57,6 +57,10 @@ type ExtraTags struct {
 var directions = []string{"东", "西", "南", "北"}
 
 func main() {
+	ParseAndFetchData()
+}
+
+func ParseAndFetchData() {
 	cachedCity := make(map[string]*GeocodeResult)
 	// Compile the regex to find any Chinese characters ending with 市
 	cityRegex := regexp.MustCompile(`[\p{Han}]+市`)
@@ -88,9 +92,9 @@ func main() {
 	defer resultFile.Close()
 
 	for _, station := range stations {
-		if station.Name != "西九龙" {
-			continue
-		}
+		// if station.Name != "西九龙" {
+		// 	continue
+		// }
 		fmt.Println("Station:", station.Name)
 
 		trainGeoCode := fetchGeocodeForTrainStation(station.Name)
@@ -148,7 +152,6 @@ func main() {
 			return
 		}
 	}
-
 }
 
 // Generic fetch function with a filtering predicate
@@ -191,7 +194,7 @@ func fetchGeocode(location string, exclusion []string, predicate func(GeocodeRes
 
 	time.Sleep(1 * time.Second) // Respectful delay to avoid rate limiting
 
-	fmt.Println(string(body))
+	//fmt.Println(string(body))
 	for _, result := range results {
 		//fmt.Println("Fetched:", result.DisplayName, "Type:", result.Type, "Class:", result.Class, "AddressType:", result.Addresstype, "PlaceId:", result.PlaceId)
 		if predicate(result) {
