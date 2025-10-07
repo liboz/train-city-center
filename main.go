@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,7 +59,109 @@ type ExtraTags struct {
 var directions = []string{"东", "西", "南", "北"}
 
 func main() {
-	ParseAndFetchData()
+	file, err := os.Open("result.jsonl")
+	if err != nil {
+		log.Fatalf("Failed to open file: %v", err)
+	}
+	defer file.Close()
+
+	cityPopulations := readCityPopulations()
+
+	var distances []float64
+	scanner := bufio.NewScanner(file)
+
+	closests := make(map[string]float64)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		var station Station
+		if err := json.Unmarshal([]byte(line), &station); err != nil {
+			log.Printf("Skipping invalid line: %v", err)
+			continue
+		}
+
+		if _, found := cityPopulations[station.City]; !found {
+			continue
+		}
+
+		if _, found := closests[station.City]; !found {
+			closests[station.City] = math.MaxFloat64
+		}
+		closests[station.City] = math.Min(closests[station.City], station.DistanceFromCityCenter)
+
+		if station.DistanceFromCityCenter <= 100 {
+			distances = append(distances, station.DistanceFromCityCenter)
+		} else {
+			fmt.Println("Skipping unrealistic distance for station:", station.Name, "Distance:", station.DistanceFromCityCenter)
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		log.Fatalf("Scanner error: %v", err)
+	}
+
+	if len(distances) == 0 {
+		fmt.Println("No valid distances under 100 found.")
+		return
+	}
+
+	calcStats(distances)
+
+	closetsDistances := make([]float64, 0, len(closests))
+	for _, dist := range closests {
+		closetsDistances = append(closetsDistances, dist)
+	}
+	fmt.Println("Statistics for closest distances:")
+	calcStats(closetsDistances)
+
+	//ParseAndFetchData()
+}
+
+func calcStats(distances []float64) {
+	// Sort and compute statistics
+	sort.Float64s(distances)
+	n := len(distances)
+
+	// Average
+	sum := 0.0
+	for _, d := range distances {
+		sum += d
+	}
+	average := sum / float64(n)
+
+	median := percentile(distances, 50)
+	p25 := percentile(distances, 25)
+	p75 := percentile(distances, 75)
+
+	// Output
+	fmt.Printf("Count: %d\n", n)
+	fmt.Printf("Average: %.4f km\n", average)
+	fmt.Printf("P25: %.4f km\n", p25)
+	fmt.Printf("Median (P50): %.4f km\n", median)
+	fmt.Printf("P75: %.4f km\n", p75)
+
+}
+
+// Nearest-rank percentile (p between 0 and 100)
+func percentile(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	if p <= 0 {
+		return sorted[0]
+	}
+	if p >= 100 {
+		return sorted[len(sorted)-1]
+	}
+	rank := int(math.Ceil((p / 100.0) * float64(len(sorted))))
+	index := rank - 1
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(sorted) {
+		index = len(sorted) - 1
+	}
+	return sorted[index]
 }
 
 func ParseAndFetchData() {
@@ -285,4 +389,24 @@ func removeDirectionSuffix(name string) string {
 		}
 	}
 	return name
+}
+
+func readCityPopulations() map[string]int {
+
+	// Read the entire contents of the JSON file.
+	// os.ReadFile returns the file's contents as a byte slice.
+	fileBytes, err := os.ReadFile("large_cities.json")
+	if err != nil {
+		log.Fatalf("Error reading file: %v", err)
+	}
+
+	// Declare a map to hold the city population data.
+	var cityPopulations map[string]int
+
+	// Unmarshal the JSON data from the file into the map.
+	err = json.Unmarshal(fileBytes, &cityPopulations)
+	if err != nil {
+		log.Fatalf("Error unmarshalling JSON: %v", err)
+	}
+	return cityPopulations
 }
